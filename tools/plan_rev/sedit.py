@@ -4,6 +4,7 @@ K=0.06; H=1684.0
 N=rb'-?(?:\d+\.?\d*|\.\d+)'
 RE_ML=re.compile(rb'^\s*('+N+rb')\s+('+N+rb')\s+([ml])\s*$')
 RE_C=re.compile(rb'^\s*((?:'+N+rb'\s+){6})c\s*$')
+RE_CP=re.compile(rb'^\s*((?:'+N+rb'\s+){6})c\s+(S|s|f|F|B|b)\s*$')
 RE_TM=re.compile(rb'^\s*'+rb'\s+'.join([rb'('+N+rb')']*6)+rb'\s+Tm\s*$')
 PAINT={b'S',b's',b'f',b'F',b'f*',b'B',b'B*',b'b',b'b*'}
 def edit_paths(doc,page,pred):
@@ -21,6 +22,13 @@ def edit_paths(doc,page,pred):
             if m:
                 v=[float(t) for t in m.group(1).split()]; path.append(ln)
                 pts+=[(v[i]*K,H-v[i+1]*K) for i in (0,2,4)]; continue
+            m=RE_CP.match(ln)
+            if m and path:            # 'x1 y1 x2 y2 x3 y3 c S' on one line (curve + paint)
+                v=[float(t) for t in m.group(1).split()]
+                pts+=[(v[i]*K,H-v[i+1]*K) for i in (0,2,4)]
+                if pred(dict(op=m.group(2).decode(),pts=list(pts),RG=st['RG'],rg=st['rg'],w=st['w']*K)):
+                    path=[]; pts=[]; n+=1; continue
+                out.extend(path); out.append(ln); path=[]; pts=[]; continue
             if path and s in (b'h',b''):
                 path.append(ln); continue
             if path and s in PAINT:

@@ -10,7 +10,7 @@ class Plan:
     """model metres -> page pt.  x to the right, y up."""
     def __init__(s,page,x5,yA,S,lface):
         s.p=page; s.x5=x5; s.yA=yA; s.S=S; s.lface=lface; s.H=page.rect.height
-        s.sh=page.new_shape(); s.walls=[]; s.rooms=[]
+        s.sh=page.new_shape(); s.walls=[]; s.rooms=[]; s.furn=[]
     def P(s,x,y): return fitz.Point(s.x5+x*s.S, s.yA-y*s.S)
     def R(s,x0,y0,x1,y1):
         a=s.P(min(x0,x1),max(y0,y1)); b=s.P(max(x0,x1),min(y0,y1)); return fitz.Rect(a,b)
@@ -121,11 +121,11 @@ class Plan:
         """glass partition symbol on a 4-point wall polygon"""
         fill,line=GLASS[k]
         s.poly(pts,fill=fill,color=BLK,width=0.45)
-        (x0,y0),(x1,y1),(x2,y2),(x3,y3)=pts[:4]
-        if abs(y1-y0)<abs(x1-x0):   # horizontal: centre line along x
-            ym=(y0+y3)/2; s.line(min(x0,x3),ym,max(x1,x2),ym,color=line,width=0.9 if k=='fire' else 0.7)
+        xs=[p[0] for p in pts]; ys=[p[1] for p in pts]; w=0.9 if k=='fire' else 0.7
+        if max(xs)-min(xs)>=max(ys)-min(ys):   # horizontal: centre line along x
+            ym=(min(ys)+max(ys))/2; s.line(min(xs),ym,max(xs),ym,color=line,width=w)
         else:
-            xm=(x0+x1)/2; s.line(xm,min(y0,y1),xm,max(y2,y3),color=line,width=0.9 if k=='fire' else 0.7)
+            xm=(min(xs)+max(xs))/2; s.line(xm,min(ys),xm,max(ys),color=line,width=w)
     def glassrect(s,x0,y0,x1,y1,k):
         s.glasspoly([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],k)
     def door(s,ori,c,a,b,hinge='a',swing=1,kind='single'):
@@ -148,6 +148,7 @@ class Plan:
         else: s.line(c,h,c+swing*w,h,width=0.7)
     # ---------- furniture
     def bed(s,x0,y0,x1,y1,head='t'):
+        s.furn.append(('bed',x0,y0,x1,y1))
         s.rect(x0,y0,x1,y1,fill=WHITE,width=0.35,radius=0.06)
         if head=='t': s.rect(x0+0.1,y1-0.42,x1-0.1,y1-0.08,width=0.25,radius=0.25)
         elif head=='b': s.rect(x0+0.1,y0+0.08,x1-0.1,y0+0.42,width=0.25,radius=0.25)
@@ -155,10 +156,13 @@ class Plan:
         else: s.rect(x1-0.42,y0+0.1,x1-0.08,y1-0.1,width=0.25,radius=0.25)
     def chairs(s,x0,y0,n,step=0.56,sz=0.46,vert=False):
         for i in range(n):
+            s.furn.append(('chair',x0,y0+i*step,x0+sz,y0+i*step+sz) if vert else ('chair',x0+i*step,y0,x0+i*step+sz,y0+sz))
             if vert: s.rect(x0,y0+i*step,x0+sz,y0+i*step+sz,fill=WHITE,width=0.3,radius=0.2)
             else: s.rect(x0+i*step,y0,x0+i*step+sz,y0+sz,fill=WHITE,width=0.3,radius=0.2)
-    def chair(s,x,y,sz=0.44): s.rect(x-sz/2,y-sz/2,x+sz/2,y+sz/2,fill=WHITE,width=0.3,radius=0.25)
+    def chair(s,x,y,sz=0.44):
+        s.furn.append(('chair',x-sz/2,y-sz/2,x+sz/2,y+sz/2)); s.rect(x-sz/2,y-sz/2,x+sz/2,y+sz/2,fill=WHITE,width=0.3,radius=0.25)
     def wc(s,x,y,rot='down'):
+        s.furn.append(('wc',x-0.25,y-0.25,x+0.25,y+0.25))
         if rot=='down':   s.rect(x-0.2,y-0.17,x+0.2,y,fill=WHITE,width=0.3); s.oval(x-0.17,y-0.62,x+0.17,y-0.17,fill=WHITE)
         elif rot=='up':   s.rect(x-0.2,y,x+0.2,y+0.17,fill=WHITE,width=0.3); s.oval(x-0.17,y+0.17,x+0.17,y+0.62,fill=WHITE)
         elif rot=='left': s.rect(x-0.17,y-0.2,x,y+0.2,fill=WHITE,width=0.3); s.oval(x-0.62,y-0.17,x-0.17,y+0.17,fill=WHITE)
@@ -166,17 +170,22 @@ class Plan:
     def sink(s,x,y,w=0.46,d=0.36):
         s.rect(x-w/2,y-d/2,x+w/2,y+d/2,fill=WHITE,width=0.3,radius=0.1); s.oval(x-w/3.2,y-d/3.2,x+w/3.2,y+d/3.2)
     def bench(s,x0,y0,x1,y1,sinks=(),fill=(0.96,0.96,0.96)):
+        s.furn.append(('bench',x0,y0,x1,y1))
         s.rect(x0,y0,x1,y1,fill=fill,width=0.35)
         for (a,b) in sinks: s.sink(a,b,0.38,0.30)
     def desk(s,x0,y0,x1,y1,mon=(),chair=None):
+        s.furn.append(('desk',x0,y0,x1,y1))
+        for (a,b,o) in mon: s.furn.append(('mon',a-0.22,b-0.035,a+0.22,b+0.035) if o=='h' else ('mon',a-0.035,b-0.22,a+0.035,b+0.22))
         s.rect(x0,y0,x1,y1,fill=WHITE,width=0.35)
         for (a,b,o) in mon:
             if o=='h': s.rect(a-0.22,b-0.035,a+0.22,b+0.035,fill=BLK,width=0.2)
             else: s.rect(a-0.035,b-0.22,a+0.035,b+0.22,fill=BLK,width=0.2)
         if chair: s.chair(*chair)
     def xbox(s,x0,y0,x1,y1,fill=(0.94,0.94,0.94)):
+        s.furn.append(('box',x0,y0,x1,y1))
         s.rect(x0,y0,x1,y1,fill=fill,width=0.35); s.line(x0,y0,x1,y1,width=0.2); s.line(x0,y1,x1,y0,width=0.2)
     def shelves(s,x0,y0,x1,y1,n=3,vert=False):
+        s.furn.append(('shelf',x0,y0,x1,y1))
         s.rect(x0,y0,x1,y1,fill=(0.95,0.95,0.95),width=0.3)
         for i in range(1,n):
             if vert: yy=y0+(y1-y0)*i/n; s.line(x0,yy,x1,yy,width=0.2)
