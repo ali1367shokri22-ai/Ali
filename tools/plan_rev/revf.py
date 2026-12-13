@@ -245,7 +245,7 @@ def build_ground_f(doc):
              ('c', 'core', "هسته پله و آسانسور", "STAIR & LIFT CORE")]
     hlegend(P, 72, 1512, items, cols=6, colw=300)
     P.commit()
-    core = G_GROSS.intersection(unary_union([box(4.88, -0.21, 9.43, 2.66), box(9.43, -0.21, 14.13, 2.99), box(10.53, 2.99, 12.73, 3.39)])).area
+    core = G_GROSS.intersection(unary_union([box(4.88, -0.21, 9.43, 2.66), box(9.43, -0.21, 14.13, 2.99)])).area
     AREAS['G'] = dict(rows=[("تجاری – بخش جلو (داروخانه)", "COMMERCIAL - FRONT (PHARMACY)", af), ("تجاری – بخش عقب (فروشگاه)", "COMMERCIAL - REAR (SHOP)", ar),
                             ("تراس عقب همکف +1.10 (سرپوشیده)", "REAR TERRACE +1.10 (COVERED)", trg)],
                       net=af + ar + trg, core=core, gross=gross_g, open=[], parking=0)
@@ -262,6 +262,10 @@ def build_floor_f(doc, pn):
     n = glassify(doc, pn, X5, YA50, S50, floor_zones(pn))
     stair_door_west(doc, pn, X5, 'f')
     P = Plan(page, X5, YA50, S50, lambda y: 0)
+    for old, a in (("7.7 m2", LIFT_HALL.area), ("7.9 m2", COMMON_HALL.area)):
+        for r in page.search_for(old):
+            strip_rects(doc, page, [r + (-0.5, -0.5, 0.5, 0.5)])
+            P.enpt((r.x0 + r.x1) / 2, r.y1 - 1.6, "%.1f m2" % a, size=7.5, bold=True, align='c')
     if pn == 3: P.glassrect(5.82, 4.98, 8.83, 5.18, 'glass')
     P.commit()
     tf, tr = terraces(P, G)
@@ -281,11 +285,11 @@ def build_floor_f(doc, pn):
     # areas
     rooms = floor_area_rows(pn)
     core = 7.7 + 7.9
-    lifts = box(4.88, -0.23, 9.43, 2.66).union(box(9.43, -0.23, 14.13, 2.99)).area
+    lifts = STAIR_LIFT.area
     net = sum(a for _, _, a in rooms)
     rooms = rooms + [("تراس جلو (سرپوشیده)", "FRONT TERRACE (COVERED)", tf)]
     AREAS[{3: 'F1', 4: 'F2', 5: 'F3', 6: 'F4'}[pn]] = dict(rows=rooms, net=net + tf, core=lifts, gross=G['enclosed'].area,
-                                                         inner=[("فلاورباکس عقب (غیرقابل تردد)", "REAR FLOWER LEDGE (NOT WALKABLE)", tr)], open=[], parking=0)
+                                                         inner=[("فلاورباکس عقب", "REAR FLOWER LEDGE", tr)], open=[], parking=0)
     print("floor F page", pn, "glass", n, "terrace front %.1f rear %.1f" % (tf, tr))
 def terraces(P, G):
     tf = tr = 0.0
@@ -327,10 +331,13 @@ def floor_area_rows(pn):
         rows.append((fa_, en_, a))
         if key == 'ROOM 4 - UNIT A': rows.append(("راهرو – واحد الف", "CORRIDOR - UNIT A", cirA))
     rows.insert(len(rows) - 1, ("راهرو – واحد ب", "CORRIDOR - UNIT B", cirB))
-    rows.append(("لابی آسانسور و راهرو مشاع", "LIFT LOBBY + COMMON HALL", 7.7 + 7.9))
+    rows.append(("هال آسانسور و راهرو مشاع", "LIFT LOBBY + COMMON HALL", LIFT_HALL.area + COMMON_HALL.area))
     return rows
 
 # ================================================================== 5. roof garden + cafe
+LIFT_HALL = box(5.82, 2.66, 9.43, 4.98).difference(box(9.23, 2.66, 9.43, 2.99))
+COMMON_HALL = box(9.43, 2.99, 13.93, 4.98)
+STAIR_LIFT = box(4.88, -0.23, 9.43, 2.66).union(box(9.43, -0.23, 14.13, 2.99))     # stair + lift box (only non-net part)
 HEAD = box(4.87, -0.23, 14.13, 5.18)
 CAFE = box(5.22, 5.18, 13.92, 9.80)
 MEPY = box(14.13, 0.27, 19.55, 7.77)
@@ -445,8 +452,8 @@ def build_roof(doc):
     P.commit()
     head = HEAD.area
     AREAS['R'] = dict(rows=[("کافه بام (بدون سرویس)", "ROOF CAFE", acafe), ("سرویس بهداشتی کافه", "CAFE WC", WCR.area - 0.25),
-                            ("خرپشته پله و آسانسور", "STAIR + LIFT HEADHOUSE", head)],
-                      net=acafe + WCR.area - 0.25, core=head, gross=head + CAFE.area,
+                            ("هال آسانسور و پاگرد پله بام", "ROOF LIFT LOBBY + STAIR LANDING", LIFT_HALL.area + COMMON_HALL.area)],
+                      net=0.0, core=STAIR_LIFT.intersection(HEAD).area, gross=head + CAFE.area,
                       open=[("دک چوبی و نشیمن روباز", "TIMBER DECK", adeck), ("چمن و باغچه", "LAWN GARDEN", agard),
                             ("فلاورباکس و گیاهان", "PLANTERS", aplant), ("فضای تأسیسات بام", "MEP YARD", MEPY.area)], parking=0)
     print("roof: texts", t, "paths", k, "deck %.1f plant %.1f garden %.1f cafe %.1f" % (adeck, aplant, agard, acafe))
@@ -455,7 +462,7 @@ def build_roof(doc):
 xin = lambda y: -4.53 + 0.1145 * y
 BAS_GROSS = Polygon([(xin(-0.2) - 0.3, -0.2), (24.85, -0.2), (24.85, 15.6), (xin(15.6) - 0.3, 15.6)])
 BAS_INT = Polygon([(xin(0.1), 0.1), (24.55, 0.1), (24.55, 15.3), (xin(15.3), 15.3)])
-B_CORE = unary_union([box(4.62, 0.0, 14.13, 3.0), box(4.97, 2.7, 9.43, 4.4)])
+B_CORE = unary_union([box(4.62, 0.0, 9.43, 2.66), box(9.43, 0.0, 14.13, 3.0)])
 def basement_areas(A4, A1):
     st = [box(2.12, 0.10, 4.62, 5.11), box(-2.88, 5.02, 2.12, 7.52), box(-2.89, 7.52, 2.11, 10.02), box(-2.68, 10.02, 2.32, 12.52),
           box(-2.40, 12.52, 2.60, 15.02), box(19.55, 5.10, 24.55, 7.43), box(19.55, 2.76, 24.55, 5.10), box(19.55, 0.43, 24.55, 2.76)]
@@ -475,14 +482,14 @@ def basement_areas(A4, A1):
                           gross=BAS_GROSS.area, open=[], parking=8)
     a4 = sum(v for v in A4.values() if v)
     AREAS['B4'] = dict(rows=[("فضاهای مرکز تصویربرداری (جدول فضاها)", "IMAGING CENTRE ROOMS (SEE SCHEDULE)", a4),
-                             ("راهرو، گردش و تیغه‌ها", "CORRIDORS / CIRCULATION / PARTITIONS", BAS_INT.area - a4 - core)],
+                             ("راهرو، لابی آسانسور و گردش", "CORRIDORS / LIFT LOBBY / CIRCULATION", BAS_INT.area - a4 - core)],
                        net=BAS_INT.area - core, core=core, gross=BAS_GROSS.area, open=[], parking=0)
     a1 = sum(v for v in A1.values() if v)
     g1 = Polygon([(xin(-0.2) - 0.3, -0.2), (20.05, -0.2), (20.05, 15.6), (xin(15.6) - 0.3, 15.6)])
     i1 = Polygon([(xin(0.1), 0.1), (19.75, 0.1), (19.75, 15.3), (xin(15.3), 15.3)])
     yard = box(19.75, -0.17, 24.55, 15.0)
     AREAS['B1'] = dict(rows=[("فضاهای آزمایشگاه (جدول فضاها)", "LABORATORY ROOMS (SEE SCHEDULE)", a1),
-                             ("ورودی، راهرو، گردش و تیغه‌ها", "ENTRANCE / CIRCULATION / PARTITIONS", i1.area - a1 - core)],
+                             ("ورودی، لابی آسانسور و راهرو", "ENTRANCE / LIFT LOBBY / CIRCULATION", i1.area - a1 - core)],
                        net=i1.area - core, core=core, gross=g1.area,
                        open=[("حیاط پشتی، رمپ و ۳ پارکینگ روباز", "REAR YARD + RAMP + 3 OPEN PARKING", yard.area)], parking=3)
 
@@ -503,7 +510,7 @@ def area_table(P, x0, y0, w, key, two=False):
     sh = P.sh; rh = 11.2 if two else 12.4; gap = 10
     cw = (w - gap) / 2 if two else w
     P.fapt(x0 + w, y0 + 12, "جدول سطوح – " + info[2], size=10, align='r'); P.enpt(x0, y0 + 11, "AREA SCHEDULE - " + info[3], size=6.2, bold=True)
-    rh = 11.6 if two else 12.4
+    rh = 10.9 if two else 12.4
     cols = [x0 + w - cw, x0] if two else [x0]
     ys = {}
     for cx in cols:
@@ -522,21 +529,33 @@ def area_table(P, x0, y0, w, key, two=False):
         ys[cx] = y
     c1 = cols[0]; c2 = cols[-1]
     for fa_, en_, a in A['rows']: row(c1, fa_, en_, a)
-    if A.get('excl'): row(c2, "مساحت مفید (پارکینگ – منظور نمی‌شود)", "NET USEFUL AREA (PARKING - EXCLUDED)", 0.0, True, (0.93, 0.95, 0.99))
-    else: row(c2, "جمع مساحت مفید", "TOTAL NET AREA", A['net'], True, (0.93, 0.95, 0.99))
-    inner = sum(a for _, _, a in A.get('inner', []))
-    for fa_, en_, a in A.get('inner', []): row(c2, fa_, en_, a)
-    row(c2, "هسته پله، آسانسور و داکت", "STAIR / LIFT / SHAFT CORE", A['core'])
-    row(c2, "دیوارها و ستون‌ها (تقریبی)", "WALLS & COLUMNS (APPROX.)", max(0.0, A['gross'] - A['net'] - inner - A['core']))
+    if A.get('excl'):
+        row(c2, "مساحت مفید (پارکینگ – منظور نمی‌شود)", "NET USEFUL AREA (PARKING - EXCLUDED)", 0.0, True, (0.93, 0.95, 0.99))
+        inner = sum(a for _, _, a in A.get('inner', []))
+        for fa_, en_, a in A.get('inner', []): row(c2, fa_, en_, a)
+        row(c2, "راه‌پله و باکس آسانسور", "STAIR + LIFT BOX", A['core'])
+        row(c2, "دیوارها و ستون‌ها (تقریبی)", "WALLS & COLUMNS (APPROX.)", max(0.0, A['gross'] - inner - A['core']))
+    else:
+        row(c2, "جمع مساحت مفید", "TOTAL NET AREA", A['net'], True, (0.93, 0.95, 0.99))
+        row(c2, "راه‌پله و باکس آسانسور (غیرمفید)", "STAIR + LIFT BOX (NOT NET)", A['core'])
     row(c2, "زیربنای ناخالص طبقه", "GROSS FLOOR AREA", A['gross'], True, (0.99, 0.95, 0.80), line=BLK)
     for fa_, en_, a in A['open']: row(c2, fa_ + " (روباز)", en_ + " (OPEN)", a, False, (0.90, 0.96, 0.88))
     if A['parking']: row(c2, "تعداد پارکینگ", "PARKING SPACES", A['parking'], True, fmt="%d")
     for cx in cols:
         sh.draw_line(fitz.Point(cx, ys[cx]), fitz.Point(cx + cw, ys[cx])); sh.finish(color=BLK, width=0.8)
     yb = max(ys.values())
-    P.enpt(x0, yb + 8, "Areas in m2; net to wall faces incl. covered terraces; gross to outer face of walls / facade.", size=3.8)
+    P.enpt(x0, yb + 8, "Areas in m2; parking floor - not counted in net useful area." if A.get('excl') else "Areas in m2; net = gross minus stair + lift box only (walls, columns, lift lobby, common hall, covered terraces included).", size=3.8)
     return yb + 10
+def finalize_net():
+    for k, A in AREAS.items():
+        if A.get('excl'): continue
+        A['rows'] = A['rows'] + A.pop('inner', [])
+        w = A['gross'] - A['core'] - sum(a for _, _, a in A['rows'])
+        assert w > -0.6, (k, w)
+        A['rows'].append(("دیوارها، ستون‌ها و تیغه‌ها", "WALLS, COLUMNS, PARTITIONS", max(0.0, w)))
+        A['net'] = A['gross'] - A['core']
 def area_tables(doc):
+    finalize_net()
     pos = {'B3': (0, 75, 290, 365, False), 'B4': (0, 75, 918, 365, False), 'B1': (1, 75, 290, 365, False), 'B2': (1, 75, 918, 365, False)}
     for k, pn in (('G', 2), ('F1', 3), ('F2', 4), ('F3', 5), ('F4', 6), ('R', 7)): pos[k] = (pn, 1886, 308, 427, True)
     for key, (pn, x0, y0, w, two) in pos.items():
@@ -546,8 +565,8 @@ def area_tables(doc):
     print("area tables:", ", ".join("%s %.0f" % (k, AREAS[k]['gross']) for k in pos))
 
 # ================================================================== 8. cover sheet
-def cover(doc, hero=None):
-    doc.fullcopy_page(3)
+def cover(doc, hero=None, tpl=3):
+    doc.fullcopy_page(tpl)
     cp = doc.page_count - 1; page = doc[cp]
     for r in (fitz.Rect(68, 68, 1876, 1612), fitz.Rect(1882, 68, 2380, 1196)):
         page.add_redact_annot(r, fill=False)
@@ -569,7 +588,7 @@ def cover(doc, hero=None):
     P.enpt(110, 140, "PARDIS PHYSICIANS BUILDING - PHASE 2", size=22, bold=True)
     P.fapt(1840, 196, "کارفرما: شرکت عمران بتن راهیل", size=17, align='r', color=(0.05, 0.18, 0.55))
     P.enpt(110, 172, "EMPLOYER: OMRAN BETON RAHIL Co.", size=12, bold=True, color=(0.05, 0.18, 0.55))
-    P.enpt(110, 192, "ARCHITECTURAL PLANS & USES - REV F", size=10)
+    P.enpt(110, 192, "ARCHITECTURAL PLANS & USES - REV G", size=10)
     P.sh.draw_line(fitz.Point(100, 212), fitz.Point(1850, 212)); P.sh.finish(color=BLK, width=1.4)
     # ---- overall table
     cols = [("طبقه", "FLOOR", 230), ("تراز", "LEVEL", 80), ("کاربری", "USE", 330), ("زیربنای ناخالص", "GROSS m2", 125), ("مساحت مفید", "NET m2", 115),
@@ -614,12 +633,12 @@ def cover(doc, hero=None):
         cx -= w; sh.draw_line(fitz.Point(cx, 262), fitz.Point(cx, y)); sh.finish(color=(0.55, 0.55, 0.55), width=0.4)
     P.commit(); sh = P.sh
     yb = y + 18
-    for i, t in enumerate(["زیربنای ناخالص تا بر خارجی دیوار / نما و شامل تراس‌های سرپوشیده؛ مساحت مفید تا بر داخلی دیوارها و شامل تراس‌های سرپوشیده است.",
+    for i, t in enumerate(["مساحت مفید = زیربنای ناخالص منهای راه‌پله و باکس آسانسور؛ دیوارها، ستون‌ها، هال آسانسور، راهرو مشاع و تراس‌های سرپوشیده جزو مفید است.",
                            "طبقات ۲- و ۳- (پارکینگ و تأسیسات) جزو مساحت مفید منظور نشده‌اند؛ حیاط پشتی و بام روباز جدا از زیربنا آمده است.",
                            "مساحت‌ها از روی نقشه‌های معماری محاسبه شده و تقریبی است؛ قبل از اقدام برای پروانه با نقشه برداری و DWG نهایی کنترل شود.",
                            "پارکینگ: ۳ عدد در حیاط پشتی طبقه ۱- (P1-P3)، ۸ عدد در طبقه ۲- (P4-P11)، ۸ عدد در طبقه ۳- (P12-P19)."]):
         P.fapt(xr, yb + i * 15, t, size=8.4, align='r', bold=False)
-    P.enpt(x0, yb + 63, "Gross to outer face of walls / facade incl. covered terraces; net to wall faces incl. covered terraces; B-2 / B-3 parking not counted in net; open yard / roof listed separately.", size=6.4)
+    P.enpt(x0, yb + 63, "Net = gross minus stair + lift box only (walls, columns, lift lobby, common hall, covered terraces in net); B-2 / B-3 parking not counted in net; open yard / roof listed separately.", size=6.4)
     # ---- stacked floor diagram
     dx0, dy0, dw = 110, 262, 520
     P.fapt(dx0 + dw, dy0 - 14, "دیاگرام کاربری طبقات", size=14, align='r'); P.enpt(dx0, dy0 - 16, "FLOOR USE DIAGRAM", size=9, bold=True)
@@ -637,10 +656,10 @@ def cover(doc, hero=None):
             yy += 8
         else: yy += hh
     P.commit(); sh = P.sh
-    idx = [("0", "روکش – جدول کلی سطوح", "COVER - AREA SCHEDULE"), ("1", "پلان زیرزمین‌های سوم و چهارم", "BASEMENTS -3 / -4"),
-           ("2", "پلان زیرزمین‌های اول و دوم", "BASEMENTS -1 / -2"), ("3", "پلان همکف – تجاری", "GROUND FLOOR - COMMERCIAL"),
-           ("4-7", "پلان طبقات اول تا چهارم – کلینیک‌ها", "FLOORS 1-4 - CLINICS"), ("8", "پلان بام – روف گاردن و کافه", "ROOF GARDEN + CAFE"),
-           ("9-22", "نماها، برش‌ها و جزئیات", "ELEVATIONS, SECTIONS, DETAILS")]
+    idx = [("0", "روکش – جدول کلی سطوح", "COVER - AREA SCHEDULE"), ("1-4", "زیرزمین‌های ۴- تا ۱- (هر طبقه یک شیت)", "BASEMENTS -4 TO -1, ONE SHEET EACH (1:75)"),
+           ("5", "پلان همکف – تجاری", "GROUND FLOOR - COMMERCIAL"),
+           ("6-9", "پلان طبقات اول تا چهارم – کلینیک‌ها", "FLOORS 1-4 - CLINICS"), ("10", "پلان بام – روف گاردن و کافه", "ROOF GARDEN + CAFE"),
+           ("11-24", "نماها، برش‌ها و جزئیات", "ELEVATIONS, SECTIONS, DETAILS")]
     ys = max(y, yy) + 118
     if hero:
         r = fitz.Rect(110, ys - 16, 1430, 1590)

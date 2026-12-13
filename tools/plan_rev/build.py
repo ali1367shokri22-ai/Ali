@@ -23,8 +23,11 @@ revf.basement_areas(A4,A1)
 revf.north(doc)
 revf.area_tables(doc)
 revf.debrand(doc)
-revf.cover(doc,hero)
-doc.save(out,garbage=3,deflate=True)
+import bsplit
+bsplit.split_basements(doc)
+revf.cover(doc,hero,tpl=5)
+bsplit.renumber(doc)
+doc.save(out,garbage=4,deflate=True,deflate_images=True,deflate_fonts=True,use_objstms=1)
 import json
 json.dump({k:dict(gross=round(v['gross'],1),net=round(v['net'],1),excl=bool(v.get('excl',False)),parking=v['parking']) for k,v in revf.AREAS.items()},
           open('/tmp/claude-0/s/453254569960/scratchpad/areas.json','w'),ensure_ascii=False,indent=1)
